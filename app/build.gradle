@@ -11,8 +11,14 @@ android {
         applicationId "com.gumo.memo"
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.1"
+        // 기기 간 동기화 서버 주소·토큰 — 저장소엔 두지 않고 빌드 때 ~/keys/mono-sync.env 에서 읽는다
+        def syncEnv = new Properties()
+        def envFile = new File(System.getProperty("user.home"), "keys/mono-sync.env")
+        if (envFile.exists()) envFile.withInputStream { syncEnv.load(it) }
+        buildConfigField "String", "SYNC_URL", "\"" + syncEnv.getProperty("MONO_SYNC_URL", "https://136-67-128-86.sslip.io/mono") + "\""
+        buildConfigField "String", "SYNC_TOKEN", "\"" + syncEnv.getProperty("MONO_SYNC_TOKEN", "") + "\""
     }
 
     buildTypes {
@@ -24,6 +30,8 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
+
+    buildFeatures { buildConfig true }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

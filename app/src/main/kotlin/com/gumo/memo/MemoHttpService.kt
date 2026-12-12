@@ -24,9 +24,17 @@ class MemoHttpService : Service() {
                 Log.e("MemoHttp", "start failed: ${e.message}")
             }
         }
+        handler.postDelayed(tick, 30_000L)
+    }
+
+    // 앱이 꺼져 있어도(상주 서비스) 5분마다 동기화 — HTTP·Provider 로 들어온 메모도 올라간다
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() { MemoSync.kick(this@MemoHttpService); handler.postDelayed(this, 5 * 60_000L) }
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(tick)
         server?.stop()
         super.onDestroy()
     }

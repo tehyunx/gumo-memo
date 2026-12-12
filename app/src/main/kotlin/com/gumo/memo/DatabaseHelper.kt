@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
 
-class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, "gumo_memo.db", null, 1) {
+class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, "gumo_memo.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
@@ -47,14 +47,22 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, "gumo_memo.db
                 FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE
             )
         """)
+        addSyncColumns(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS images")
-        db.execSQL("DROP TABLE IF EXISTS note_tags")
-        db.execSQL("DROP TABLE IF EXISTS tags")
-        db.execSQL("DROP TABLE IF EXISTS notes")
-        onCreate(db)
+        // ⚠ 표를 지우지 않는다(1.0 은 DROP 후 재생성이라 업그레이드 = 메모 전부 소실이었다)
+        if (oldVersion < 2) addSyncColumns(db)
+    }
+
+    /** v2: 기기 간 동기화 — 메모 uuid·받은 rev·마지막 동기화 내용 지문, 사진 sha256, 지운 메모 기록. */
+    private fun addSyncColumns(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE notes ADD COLUMN uuid TEXT")
+        db.execSQL("ALTER TABLE notes ADD COLUMN sync_rev INTEGER DEFAULT 0")
+        db.execSQL("ALTER TABLE notes ADD COLUMN sync_hash TEXT DEFAULT ''")
+        db.execSQL("ALTER TABLE images ADD COLUMN sha TEXT")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS notes_uuid ON notes(uuid)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS sync_deleted (uuid TEXT PRIMARY KEY, rev INTEGER DEFAULT 0)")
     }
 
     override fun onConfigure(db: SQLiteDatabase) {
@@ -131,6 +139,12 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, "gumo_memo.db
     }
 
     fun deleteNote(id: Long) {
+        // 동기화된 적 있는 메모면 다른 기기에도 지우라고 기록해 둔다
+        readableDatabase.rawQuery("SELECT uuid, sync_rev FROM notes WHERE id=?", arrayOf(id.toString())).use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) writableDatabase.insertWithOnConflict("sync_deleted", null,
+                ContentValues().apply { put("uuid", c.getString(0)); put("rev", c.getLong(1)) },
+                SQLiteDatabase.CONFLICT_REPLACE)
+        }
         writableDatabase.delete("notes", "id=?", arrayOf(id.toString()))
     }
 

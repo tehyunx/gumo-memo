@@ -103,6 +103,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        MemoSync.kick(this) { n ->
+            runOnUiThread {
+                android.widget.Toast.makeText(this, "동기화: 메모 ${n}개 받음", android.widget.Toast.LENGTH_SHORT).show()
+                // 목록 화면일 때만 다시 그린다(편집 중이면 건드리지 않음)
+                webView.evaluateJavascript("document.getElementById('screen-list').classList.contains('active') && List.render()", null)
+            }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        MemoSync.kick(this)
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         webView.evaluateJavascript("window.onAndroidBack && window.onAndroidBack()") { result ->
